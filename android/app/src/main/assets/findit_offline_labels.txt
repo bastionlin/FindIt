@@ -1,0 +1,70 @@
+keys	belonging
+keychain	belonging
+wallet	belonging
+purse	belonging
+glasses	belonging
+sunglasses	belonging
+phone	belonging
+cell phone	belonging
+mug	belonging
+cup	belonging
+water bottle	belonging
+bottle	belonging
+remote control	belonging
+earbuds	belonging
+headphones	belonging
+charger	belonging
+cable	belonging
+watch	belonging
+pill bottle	belonging
+cane	belonging
+backpack	belonging
+bag	belonging
+handbag	belonging
+laptop	belonging
+tablet	belonging
+book	belonging
+notebook	belonging
+pen	belonging
+hat	belonging
+cap	belonging
+coat	belonging
+jacket	belonging
+shoe	belonging
+umbrella	belonging
+id card	belonging
+credit card	belonging
+scissors	belonging
+towel	belonging
+toothbrush	belonging
+bowl	belonging
+plate	belonging
+fork	belonging
+spoon	belonging
+knife	belonging
+clock	belonging
+ring	belonging
+mouse	belonging
+flash drive	belonging
+person	belonging
+tie	belonging
+bus	belonging
+car	belonging
+bicycle	belonging
+desk	anchor
+nightstand	anchor
+counter	anchor
+shelf	anchor
+couch	anchor
+bed	anchor
+chair	anchor
+table	anchor
+floor	anchor
+keyboard	anchor
+monitor	anchor
+tv	anchor
+lamp	anchor
+sink	anchor
+microwave	anchor
+door	anchor
+window	anchor

@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.gradle/
+build/
+local.properties
+*.iml
+# Local distribution and downloaded model artifacts
+*.apk
+backend/*.pt
+backend/mobileclip_blt.ts

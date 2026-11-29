@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FindIt — Hackathon Jury Presentation</title>
+<style>
+  :root {
+    --bg: #11151d;
+    --bg-deep: #0b0f16;
+    --surface: #1b222e;
+    --surface-2: #222b3a;
+    --border: #3a475c;
+    --text: #f9fafd;
+    --muted: #b6c2d6;
+    --lime: #c9f56e;
+    --lime-soft: rgba(201, 245, 110, 0.14);
+    --cyan: #38bdf8;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
+    --amber: #fbbf24;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #070a0f;
+    color: var(--text);
+    font-family: var(--sans);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Stage centers a fixed 1280x720 16:9 canvas scaled cleanly to any screen */
+  #stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #deck {
+    width: 1280px;
+    height: 720px;
+    position: relative;
+    background: var(--bg);
+    overflow: hidden;
+    border-radius: 14px;
+    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
+    transform-origin: center center;
+  }
+
+  /* Subtle ambient glow */
+  #deck::before {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    background:
+      radial-gradient(circle at 85% 15%, rgba(201, 245, 110, 0.09), transparent 40%),
+      radial-gradient(circle at 12% 88%, rgba(56, 189, 248, 0.08), transparent 42%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 54px 66px 68px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    opacity: 0;
+    transform: translateX(34px) scale(0.985);
+    pointer-events: none;
+    transition: opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 1;
+  }
+
+  .slide.active {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    pointer-events: auto;
+    z-index: 2;
+  }
+
+  .slide.prev {
+    opacity: 0;
+    transform: translateX(-34px) scale(0.985);
+  }
+
+  /* Top chrome */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--lime);
+  }
+
+  .kicker.cyan { color: var(--cyan); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .pill.lime {
+    background: var(--lime-soft);
+    border-color: rgba(201, 245, 110, 0.45);
+    color: var(--lime);
+  }
+
+  .pill.cyan {
+    background: var(--cyan-soft);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--cyan);
+  }
+
+  h1 {
+    font-size: 68px;
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+    font-weight: 800;
+  }
+
+  h2 {
+    font-size: 44px;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    font-weight: 800;
+  }
+
+  h3 {
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 700;
+  }
+
+  .lead {
+    font-size: 22px;
+    line-height: 1.45;
+    color: var(--muted);
+    max-width: 780px;
+  }
+
+  .accent { color: var(--lime); }
+  .accent-cyan { color: var(--cyan); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+
+  .card {
+    background: linear-gradient(180deg, rgba(34, 43, 58, 0.72), rgba(27, 34, 46, 0.92));
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card.highlight {
+    border-color: rgba(201, 245, 110, 0.55);
+    box-shadow: 0 0 0 1px rgba(201, 245, 110, 0.14), 0 18px 40px rgba(0, 0, 0, 0.25);
+  }
+
+  .card p, .card li {
+    font-size: 17px;
+    line-height: 1.48;
+    color: var(--muted);
+  }
+
+  .icon-box {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--lime-soft);
+    border: 1px solid rgba(201, 245, 110, 0.35);
+    color: var(--lime);
+    font-weight: 800;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+
+  .icon-box.cyan {
+    background: var(--cyan-soft);
+    border-color: rgba(56, 189, 248, 0.35);
+    color: var(--cyan);
+  }
+
+  .stat {
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--lime);
+    font-family: var(--mono);
+  }
+
+  .badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* Slide 1 hero */
+  .hero-wrap {
+    display: grid;
+    grid-template-columns: 1.25fr 0.75fr;
+    gap: 42px;
+    align-items: center;
+    margin: auto 0;
+  }
+
+  .logo-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 18px;
+  }
+
+  .hero-card {
+    background: var(--bg-deep);
+    border: 1px solid rgba(201, 245, 110, 0.38);
+    border-radius: 26px;
+    padding: 28px;
+    position: relative;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Reticle widget */
+  .reticle-demo {
+    height: 240px;
+    border-radius: 18px;
+    background:
+      radial-gradient(circle at 60% 55%, rgba(201, 245, 110, 0.14), transparent 55%),
+      linear-gradient(135deg, #121823, #0b0f16);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .reticle-corners {
+    width: 90px;
+    height: 90px;
+    position: relative;
+  }
+
+  .reticle-corners span {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border-color: var(--lime);
+    border-style: solid;
+  }
+  .reticle-corners .tl { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+  .reticle-corners .tr { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+  .reticle-corners .bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+  .reticle-corners .br { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+
+  .seg-box {
+    position: absolute;
+    right: 46px;
+    bottom: 42px;
+    width: 112px;
+    height: 76px;
+    border: 2px solid var(--lime);
+    background: rgba(201, 245, 110, 0.14);
+    border-radius: 16px 26px 14px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--lime);
+  }
+
+  .seg-tag {
+    position: absolute;
+    top: -26px;
+    left: 0;
+    background: var(--lime);
+    color: var(--bg);
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  /* Accurate phone UI replica on Slide 4 */
+  .phone-frame {
+    width: 318px;
+    margin: 0 auto;
+    background: var(--bg);
+    border: 3px solid #4d5c75;
+    border-radius: 34px;
+    padding: 16px 14px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .phone-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .phone-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 20px;
+    font-weight: 800;
+  }
+
+  .phone-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .phone-btn.primary {
+    background: var(--lime);
+    border-color: var(--lime);
+    color: var(--bg);
+    font-size: 13px;
+    padding: 10px;
+  }
+
+  .phone-status {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 11px 12px;
+  }
+
+  .phone-preview {
+    height: 112px;
+    border-radius: 14px;
+    background:
+      radial-gradient(circle at 28% 58%, rgba(201, 245, 110, 0.2), transparent 36%),
+      linear-gradient(160deg, #192232, #0b0f16);
+    border: 1px solid var(--border);
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .phone-input {
+    background: var(--bg-deep);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  /* Step cards */
+  .step-num {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--lime);
+    color: var(--bg);
+    font-weight: 800;
+    font-size: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Architecture flow */
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .pipe-node {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: relative;
+  }
+
+  .pipe-node::after {
+    content: "→";
+    position: absolute;
+    right: -13px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--lime);
+    font-weight: 800;
+    font-size: 16px;
+    z-index: 3;
+  }
+
+  .pipe-node:last-child::after { content: ""; }
+
+  .pipe-node code {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--lime);
+    background: rgba(201, 245, 110, 0.1);
+    padding: 3px 6px;
+    border-radius: 6px;
+    width: fit-content;
+  }
+
+  .pipe-node p {
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+
+  /* Bottom bar inside slide */
+  .slide-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #7d8da6;
+    border-top: 1px solid rgba(87, 102, 126, 0.35);
+    padding-top: 12px;
+  }
+
+  /* Interactive HUD Controls (outside slides) */
+  #hud {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(17, 21, 29, 0.9);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 14px;
+    z-index: 50;
+    font-size: 13px;
+    transition: opacity 0.25s;
+  }
+
+  #hud button {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  #hud button:hover { border-color: var(--lime); color: var(--lime); }
+  #hud button.active-btn { background: var(--lime); color: var(--bg); border-color: var(--lime); }
+
+  #timer-readout {
+    font-family: var(--mono);
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--lime);
+    min-width: 48px;
+    text-align: center;
+  }
+
+  #slide-counter {
+    font-family: var(--mono);
+    color: var(--muted);
+    min-width: 56px;
+    text-align: center;
+  }
+
+  /* Speaker notes drawer */
+  #notes-panel {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    width: 390px;
+    max-height: calc(100vh - 90px);
+    overflow-y: auto;
+    background: rgba(17, 21, 29, 0.96);
+    border: 1px solid var(--lime);
+    border-radius: 16px;
+    padding: 18px 20px;
+    z-index: 60;
+    display: none;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  #notes-panel.open { display: block; }
+  #notes-panel h4 { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--lime); margin-bottom: 8px; }
+  #notes-body { font-size: 14px; line-height: 1.55; color: var(--text); }
+
+  /* Grid overview */
+  #overview {
+    position: fixed;
+    inset: 0;
+    background: rgba(7, 10, 15, 0.95);
+    z-index: 70;
+    display: none;
+    padding: 36px;
+    overflow-y: auto;
+  }
+  #overview.open { display: block; }
+  .overview-grid {
+    max-width: 1240px;
+    margin: 18px auto 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 16px;
+  }
+  .ov-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+  }
+  .ov-card:hover, .ov-card.current { border-color: var(--lime); }
+  .ov-card .ov-num { font-family: var(--mono); font-size: 12px; color: var(--lime); margin-bottom: 6px; }
+  .ov-card .ov-title { font-size: 16px; font-weight: 700; }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { background: var(--bg); overflow: visible; height: auto; }
+    #hud, #notes-panel, #overview { display: none !important; }
+    #stage { position: static; display: block; }
+    #deck { width: auto; height: auto; transform: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
+    .slide {
+      position: relative !important;
+      width: 1280px;
+      height: 720px;
+      opacity: 1 !important;
+      transform: none !important;
+      page-break-after: always;
+      break-after: page;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="deck">
+
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide active" data-title="FindIt — Title" data-notes="0:00–0:30: Play your 30s trailer FIRST, then as soon as it lands on 'Aim. Listen. Find.', introduce FindIt in one crisp sentence and advance to Slide 2.">
+      <div class="topbar">
+        <span class="kicker">neoCedrus Hackathon 2026 • Tech for Inclusivity</span>
+        <span class="pill lime">3-Min Jury Pitch</span>
+      </div>
+
+      <div class="hero-wrap">
+        <div>
+          <div class="logo-lockup">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <rect width="64" height="64" rx="16" fill="#1B222E" stroke="#C9F56E" stroke-width="2.5"/>
+              <circle cx="29" cy="29" r="13" stroke="#C9F56E" stroke-width="4.5"/>
+              <line x1="39" y1="39" x2="50" y2="50" stroke="#C9F56E" stroke-width="5" stroke-linecap="round"/>
+              <circle cx="29" cy="29" r="3.5" fill="#F9FAFD"/>
+            </svg>
+            <span style="font-size: 22px; font-weight: 700; color: var(--muted);">Aim. Listen. Find.</span>
+          </div>
+          <h1>Find<span class="accent">It</span></h1>
+          <p class="lead" style="margin-top: 16px;">
+            Voice-guided object locating for blind and low-vision people—powered by
+            <strong style="color: var(--text);">100% offline open-vocabulary vision</strong>.
+          </p>
+          <div class="badge-row" style="margin-top: 28px;">
+            <span class="pill lime">Offline YOLOE-11m</span>
+            <span class="pill">Native Android + CameraX</span>
+            <span class="pill">TalkBack-First UI</span>
+            <span class="pill cyan">$0 API Cost • Private</span>
+          </div>
+        </div>
+
+        <div class="hero-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <span style="font-size:13px; font-weight:700; color:var(--lime); font-family:var(--mono);">LIVE TARGET: "BLACK WALLET"</span>
+            <span class="pill" style="padding:3px 9px; font-size:11px;">~0.6s / frame</span>
+          </div>
+          <div class="reticle-demo">
+            <div class="reticle-corners">
+              <span class="tl"></span><span class="tr"></span>
+              <span class="bl"></span><span class="br"></span>
+            </div>
+            <div class="seg-box">
+              <span class="seg-tag">YOLOE MASK • 94%</span>
+              on the desk
+            </div>
+          </div>
+          <div style="margin-top:16px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 14px;">
+            <div style="font-size:15px; font-weight:700; color:var(--text);">“Found black wallet.”</div>
+            <div style="font-size:13px; color:var(--muted); margin-top:3px;">Aim your phone slightly right and down. It appears on the desk.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Local Vision Assistant</span>
+        <span>Press N for Speaker Notes • G for Slide Grid</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: PROBLEM -->
+    <section class="slide" data-title="When Things Go Missing" data-notes="0:30–0:55: Make it human and immediate. Emphasize two pain points: physical frustration at home AND why standard cloud vision apps aren't ideal (privacy of your bedroom/home + recurring API costs).">
+      <div class="topbar">
+        <span class="kicker">01 • The Problem</span>
+        <span class="pill">Accessibility &amp; Privacy</span>
+      </div>
+
+      <div>
+        <h2>When everyday items go missing</h2>
+        <p class="lead" style="margin-top: 12px;">
+          For someone who is blind or has low vision, misplacing keys, a wallet, or earbuds at home creates daily friction—and existing AI tools come with real tradeoffs.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="icon-box">01</div>
+          <h3>Blind Sweeping &amp; Waiting</h3>
+          <p>Locating small, silent objects on cluttered desks, couches, or dark rooms often means sweeping surfaces by hand or waiting for help.</p>
+        </div>
+        <div class="card">
+          <div class="icon-box cyan">02</div>
+          <h3>Cloud Privacy Risks</h3>
+          <p>Most AI assistants stream live camera frames of bedrooms, wallets, and mail to third-party cloud servers.</p>
+        </div>
+        <div class="card">
+          <div class="icon-box">03</div>
+          <h3>Cost &amp; No Aim Guidance</h3>
+          <p>Continuous cloud calls cost money per frame—and generic image captions don’t tell you which way to aim your hand or phone.</p>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Problem Statement</span>
+        <span>02 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: HOW FINDIT WORKS -->
+    <section class="slide" data-title="How FindIt Works" data-notes="0:55–1:15: Walk through the 4 steps in 20 seconds flat, setting up the live phone demonstration right after.">
+      <div class="topbar">
+        <span class="kicker">02 • User Experience</span>
+        <span class="pill lime">Hands-Free Option</span>
+      </div>
+
+      <div>
+        <h2>How FindIt works</h2>
+        <p class="lead" style="margin-top: 10px;">
+          Ask naturally by voice, pan the rear camera, and follow spoken + haptic cues.
+        </p>
+      </div>
+
+      <div class="grid-4">
+        <div class="card highlight">
+          <div class="step-num">1</div>
+          <h3>Ask</h3>
+          <p>Tap <strong style="color:var(--text);">Voice command</strong> (or use hands-free windows) and say: <em>“Find my black wallet.”</em></p>
+          <span class="pill" style="margin-top:auto; font-size:12px;">TalkBack &amp; typed input</span>
+        </div>
+        <div class="card">
+          <div class="step-num">2</div>
+          <h3>Scan</h3>
+          <p>CameraX silently samples upright frames while the <strong style="color:var(--text);">gyroscope</strong> confirms the phone is steady.</p>
+          <span class="pill" style="margin-top:auto; font-size:12px;">Zero shutter clicks</span>
+        </div>
+        <div class="card">
+          <div class="step-num">3</div>
+          <h3>Detect</h3>
+          <p>Local <strong style="color:var(--text);">YOLOE</strong> segments the item, verifies its color, and identifies surfaces like <em>“on the desk.”</em></p>
+          <span class="pill" style="margin-top:auto; font-size:12px;">100% in-memory LAN</span>
+        </div>
+        <div class="card">
+          <div class="step-num">4</div>
+          <h3>Guide</h3>
+          <p>Speaks aiming directions (<em>left, right, up, down, center</em>) and fires a <strong style="color:var(--text);">double haptic pulse</strong> when centered.</p>
+          <span class="pill" style="margin-top:auto; font-size:12px;">Saves SQLite “Last seen”</span>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • 4-Step Interaction Loop</span>
+        <span>03 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: LIVE WORKING APP -->
+    <section class="slide" data-title="Live Working App" data-notes="1:15–2:15: LIVE DEMO HERE! Point the actual phone at a wallet/keys on the table, turn speaker up so judges hear TTS guidance + double vibration, then tap 'Last seen'.">
+      <div class="topbar">
+        <span class="kicker">03 • Live Working App</span>
+        <span class="pill lime">Real Native Android UI</span>
+      </div>
+
+      <div class="grid-2" style="gap: 44px;">
+        <div>
+          <h2>Built for real-world accessibility</h2>
+          <p class="lead" style="margin-top: 12px;">
+            Not a concept mockup—this high-contrast interface runs live over Wi-Fi or USB today.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:14px; margin-top:24px;">
+            <div class="card" style="padding:16px 20px;">
+              <h3>TalkBack-Coordinated Speech</h3>
+              <p>Automatically disables live-region chatter while FindIt’s TTS speaks, and pauses TTS before listening.</p>
+            </div>
+            <div class="card" style="padding:16px 20px;">
+              <h3>Tactile Confirmation</h3>
+              <p>Single vibration pulse on first sighting; distinct <strong style="color:var(--lime);">double pulse</strong> when centered in the reticle.</p>
+            </div>
+            <div class="card" style="padding:16px 20px;">
+              <h3>Persistent “Last Seen” Memory</h3>
+              <p>Stores timestamp + surface context locally on-device in SQLite—ask <em>“Where did you last see my keys?”</em></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accurate replica of FindItView.java -->
+        <div class="phone-frame" aria-label="FindIt Android Interface">
+          <div class="phone-header">
+            <div class="phone-title">
+              <svg width="24" height="24" viewBox="0 0 64 64" fill="none">
+                <rect width="64" height="64" rx="14" fill="#1B222E" stroke="#C9F56E" stroke-width="3"/>
+                <circle cx="29" cy="29" r="13" stroke="#C9F56E" stroke-width="5"/>
+                <line x1="39" y1="39" x2="50" y2="50" stroke="#C9F56E" stroke-width="5" stroke-linecap="round"/>
+              </svg>
+              FindIt
+            </div>
+            <div class="phone-btn">Settings</div>
+          </div>
+          <div class="phone-status">
+            <div style="font-size:16px; font-weight:800; color:var(--text);">Found black wallet</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:3px;">Aim your phone slightly left. It appears on the desk.</div>
+          </div>
+          <div class="phone-preview">
+            <div class="reticle-corners" style="width:46px; height:46px;">
+              <span class="tl" style="width:12px;height:12px;"></span>
+              <span class="tr" style="width:12px;height:12px;"></span>
+              <span class="bl" style="width:12px;height:12px;"></span>
+              <span class="br" style="width:12px;height:12px;"></span>
+            </div>
+            <div style="position:absolute; left:24px; bottom:18px; border:2px solid var(--lime); background:rgba(201,245,110,0.18); border-radius:10px; padding:4px 9px; font-size:10px; font-weight:800; color:var(--lime);">
+              wallet • on the desk
+            </div>
+          </div>
+          <div style="font-size:11px; font-weight:700; color:var(--text);">What are you looking for?</div>
+          <div class="phone-input">black wallet</div>
+          <div class="phone-btn primary">Voice command</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div class="phone-btn">Restart search</div>
+            <div class="phone-btn">Stop search</div>
+          </div>
+          <div class="phone-btn">Last seen</div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Live Demo</span>
+        <span>04 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: WHAT POWERS FINDIT -->
+    <section class="slide" data-title="What Powers FindIt" data-notes="2:15–2:35: Highlight that this is real native Android + local YOLOE, NOT a generic React Native cloud wrapper. Mention gyro gating (>25°) and mask color filtering!">
+      <div class="topbar">
+        <span class="kicker">04 • Technical Architecture</span>
+        <span class="pill cyan">Zero Cloud Lock-In</span>
+      </div>
+
+      <div>
+        <h2>What powers FindIt</h2>
+        <p class="lead" style="margin-top: 10px;">
+          Engineered end-to-end for low latency, sensor accuracy, and local privacy.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card highlight">
+          <div class="icon-box">📱</div>
+          <h3>Native Android + CameraX</h3>
+          <p>Pure Android Java client (<code style="color:var(--lime);">minSdk 24</code>) with silent <code style="color:var(--lime);">ImageAnalysis</code>, multi-threaded I/O, and <strong style="color:var(--text);">gyroscope + rotation-vector gating</strong> that drops stale results if you turn &gt;25°.</p>
+        </div>
+        <div class="card">
+          <div class="icon-box cyan">🧠</div>
+          <h3>Offline YOLOE + Context AI</h3>
+          <p>Local FastAPI server running <code style="color:var(--cyan);">yoloe-11m-seg</code> open-vocabulary segmentation, vectorized <strong style="color:var(--text);">polygon-mask color checks</strong>, low-light CLAHE boost, and surface anchors.</p>
+        </div>
+        <div class="card">
+          <div class="icon-box">🔊</div>
+          <h3>Voice, Haptics &amp; Memory</h3>
+          <p>On-device SpeechRecognizer, rate-limited TTS, <strong style="color:var(--text);">double-pulse centering haptics</strong>, SQLite sighting history, and one-script Wi-Fi setup with bearer-token auth.</p>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Real Stack</span>
+        <span>05 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: WHAT IT DOES TODAY -->
+    <section class="slide" data-title="What It Does Today" data-notes="2:35–2:48: Emphasize how far beyond a basic 3-object demo this goes—any item + color, dim lighting, and $0 offline inference (with optional OpenAI/Ollama VLM support).">
+      <div class="topbar">
+        <span class="kicker">05 • Capabilities Today</span>
+        <span class="pill lime">Verified &amp; Tested</span>
+      </div>
+
+      <div>
+        <h2>Built beyond a hardcoded demo</h2>
+        <p class="lead" style="margin-top: 10px;">
+          Open-vocabulary detection handles everyday belongings without retraining.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="stat">∞</div>
+          <h3>Any Item + Color</h3>
+          <p>Search for <em>“keys,” “red mug,” “dark blue wallet,” “earbuds,”</em> or <em>“pill bottle.”</em> Segmentation masks isolate object pixels from background clutter.</p>
+        </div>
+        <div class="card">
+          <div class="stat">~0.6s</div>
+          <h3>Dim-Light &amp; Motion Aware</h3>
+          <p>Gamma + CLAHE lifts dim rooms automatically; Laplacian variance rejects covered lenses and tells the user instead of guessing.</p>
+        </div>
+        <div class="card highlight">
+          <div class="stat">$0</div>
+          <h3>100% Offline (Or Hybrid)</h3>
+          <p>Runs completely free on your laptop over Wi-Fi or USB—and supports optional <strong style="color:var(--text);">OpenAI API</strong> or local <strong style="color:var(--text);">Ollama VLM</strong> via <code style="color:var(--lime);">.env</code>.</p>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Live Capabilities</span>
+        <span>06 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: AFTER THE HACKATHON -->
+    <section class="slide" data-title="After the Hackathon" data-notes="2:48–2:55: Show ambitious, realistic next steps—we already shipped haptics & item memory, so our roadmap is user co-design, on-device quantization, and 1-photo personal enrollment.">
+      <div class="topbar">
+        <span class="kicker cyan">06 • What’s Next</span>
+        <span class="pill">Roadmap</span>
+      </div>
+
+      <div>
+        <h2>After the hackathon</h2>
+        <p class="lead" style="margin-top: 10px;">
+          Taking FindIt from a LAN-assisted prototype to a zero-setup daily companion.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="icon-box">01</div>
+          <h3>Co-Design With Users</h3>
+          <p>Run structured home usability studies with blind and low-vision participants to refine speech cadence, verbosity, and audio/haptic cues.</p>
+        </div>
+        <div class="card">
+          <div class="icon-box cyan">02</div>
+          <h3>100% On-Device NPU</h3>
+          <p>Export quantized INT8 YOLOE to ONNX Runtime / Android NNAPI so the entire vision pipeline runs natively on the phone with no PC server.</p>
+        </div>
+        <div class="card highlight">
+          <div class="icon-box">03</div>
+          <h3>1-Photo Personal Memory</h3>
+          <p>Use <strong style="color:var(--text);">YOLOE visual prompts</strong> so users can snap one photo of their exact house keys or glasses to find their specific item.</p>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Future Roadmap</span>
+        <span>07 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: CLOSING -->
+    <section class="slide" data-title="More Independence at Home" data-notes="2:55–3:00: Strong finish! Look at the judges, deliver the closing line clearly. If you advance to the 5-minute round, hit Right Arrow for Slides 9 and 10.">
+      <div class="topbar">
+        <span class="kicker">FindIt • Summary</span>
+        <span class="pill lime">End of 3-Min Pitch</span>
+      </div>
+
+      <div style="margin: auto 0; max-width: 920px;">
+        <h1 style="font-size: 62px;">More independence<br><span class="accent">at home.</span></h1>
+        <p class="lead" style="margin-top: 20px;">
+          Everyday belongings found through voice, private local vision, and calm directional guidance.
+        </p>
+        <div class="badge-row" style="margin-top: 32px;">
+          <span class="pill lime" style="font-size: 16px; padding: 10px 18px;">FindIt — Aim. Listen. Find.</span>
+          <span class="pill" style="font-size: 15px; padding: 10px 16px;">Offline YOLOE-11m</span>
+          <span class="pill" style="font-size: 15px; padding: 10px 16px;">TalkBack + Haptics</span>
+          <span class="pill cyan" style="font-size: 15px; padding: 10px 16px;">Thank You • Q&amp;A</span>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>neoCedrus Hackathon 2026</span>
+        <span>Press → for 5-Min Deep-Dive Appendix (Slides 9–10)</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 9 (APPENDIX): ARCHITECTURE PIPELINE -->
+    <section class="slide" data-title="Appendix: Architecture Pipeline" data-notes="5-MIN ROUND: Walk judges step by step through the actual code pipeline—from CameraX RGBA analysis and PhoneMotion quaternion dot-product to YOLOE polygon masks and TTS rate limiting.">
+      <div class="topbar">
+        <span class="kicker cyan">5-Min Appendix • Under the Hood</span>
+        <span class="pill cyan">End-to-End Pipeline</span>
+      </div>
+
+      <div>
+        <h2>How a single scan flows in ~0.6s</h2>
+        <p class="lead" style="margin-top: 8px;">
+          Every stage cancels stale requests via a session generation ID when targets change or you stop.
+        </p>
+      </div>
+
+      <div class="pipeline">
+        <div class="pipe-node">
+          <code>CameraScanner</code>
+          <h3>Silent Frame</h3>
+          <p>CameraX <code style="padding:1px 4px;">ImageAnalysis</code> captures RGBA, rotates upright, scales &le;1024px.</p>
+        </div>
+        <div class="pipe-node">
+          <code>PhoneMotion</code>
+          <h3>Gyro Gate</h3>
+          <p>Defers if panning fast; drops response if rotation exceeds ~25&deg; in flight.</p>
+        </div>
+        <div class="pipe-node">
+          <code>prepare_jpeg</code>
+          <h3>Quality Gate</h3>
+          <p>Rejects dark, covered, or blown-out frames via luma + Laplacian variance.</p>
+        </div>
+        <div class="pipe-node">
+          <code>YOLOE-11m</code>
+          <h3>Seg + Anchors</h3>
+          <p>Single pass detects target aliases + surfaces (<em>desk, couch, bed</em>) with CLAHE boost.</p>
+        </div>
+        <div class="pipe-node">
+          <code>color_coverage</code>
+          <h3>Mask Filter</h3>
+          <p>Vectorized HSV match inside polygon mask—ignoring background table pixels.</p>
+        </div>
+        <div class="pipe-node">
+          <code>MainActivity</code>
+          <h3>Guide + Save</h3>
+          <p>Rate-limited TTS, single/double haptic pulse, and SQLite <code style="padding:1px 4px;">sightings</code>.</p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="gap: 20px;">
+        <div class="card" style="padding: 16px 20px;">
+          <h3>Swappable Vision Providers (<code style="color:var(--lime); font-family:var(--mono); font-size:15px;">FINDIT_PROVIDER</code>)</h3>
+          <p>Runs <strong style="color:var(--text);">YOLOE</strong> locally by default, or switches cleanly to <strong style="color:var(--text);">Ollama</strong> local VLMs or <strong style="color:var(--text);">OpenAI Vision</strong> via <code style="font-family:var(--mono);">.env</code> without changing the Android app.</p>
+        </div>
+        <div class="card" style="padding: 16px 20px;">
+          <h3>Automated Verification</h3>
+          <p><strong style="color:var(--lime);">10/10</strong> backend unit &amp; contract tests (<code style="font-family:var(--mono);">test_server.py</code>) + <strong style="color:var(--lime);">4/4</strong> Android unit tests (<code style="font-family:var(--mono);">GuidanceTest</code>, <code style="font-family:var(--mono);">VisionClientTest</code>) passing.</p>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Architecture Appendix</span>
+        <span>09 / 10</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 10 (APPENDIX): SAFETY, PRIVACY & Q&A -->
+    <section class="slide" data-title="Appendix: Safety & Q&A" data-notes="5-MIN ROUND / Q&A: Judges love honest safety boundaries. Explain clearly that FindIt gives camera-aiming directions only—never obstacle/navigation claims—and keeps frames strictly in RAM.">
+      <div class="topbar">
+        <span class="kicker cyan">5-Min Appendix • Safety, Privacy &amp; Q&amp;A</span>
+        <span class="pill">Responsible AI</span>
+      </div>
+
+      <div>
+        <h2>Safety &amp; privacy by design</h2>
+      </div>
+
+      <div class="grid-2">
+        <div class="card highlight">
+          <h3>Honest Safety Boundaries</h3>
+          <p>&bull; <strong style="color:var(--text);">Camera-aiming only:</strong> FindIt estimates object position in the frame—it never fabricates walking distances or obstacle avoidance.</p>
+          <p>&bull; <strong style="color:var(--text);">Refuses to guess:</strong> Returns <code style="font-family:var(--mono); color:var(--lime);">unclear</code> when dark/covered or <code style="font-family:var(--mono); color:var(--lime);">checking position</code> when moved mid-scan.</p>
+          <p>&bull; <strong style="color:var(--text);">Non-blocking UX:</strong> Separate network &amp; storage executors keep SQLite and UI responsive on flaky Wi-Fi.</p>
+        </div>
+
+        <div class="card">
+          <h3>LAN Security &amp; Zero-Disk Privacy</h3>
+          <p>&bull; <strong style="color:var(--text);">In-memory only:</strong> Frames are decoded in RAM and discarded—never saved to disk.</p>
+          <p>&bull; <strong style="color:var(--text);">Transport &amp; Auth:</strong> Release builds enforce HTTPS; Wi-Fi dev mode requires a 32-byte constant-time bearer token + Private-subnet firewall rules.</p>
+          <p>&bull; <strong style="color:var(--text);">Why laptop LAN today?</strong> Keeps inference ~0.6s with zero mobile thermal throttling; decoupled for future NNAPI on-device export.</p>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>FindIt • Ready for Jury Q&amp;A</span>
+        <span>10 / 10</span>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Presenter HUD -->
+<div id="hud">
+  <button id="prev-btn" title="Previous (Left Arrow)">&#8592;</button>
+  <span id="slide-counter">1 / 10</span>
+  <button id="next-btn" title="Next (Right Arrow)">&#8594;</button>
+  <span style="width:1px; height:18px; background:var(--border);"></span>
+  <span id="timer-readout">03:00</span>
+  <button id="t3-btn" title="Start 3-min timer">3m</button>
+  <button id="t5-btn" title="Start 5-min timer">5m</button>
+  <button id="notes-btn" title="Toggle Speaker Notes (N)">Notes</button>
+  <button id="grid-btn" title="Slide Overview (G)">Grid</button>
+  <button id="fs-btn" title="Fullscreen (F)">Full</button>
+</div>
+
+<div id="notes-panel">
+  <h4>Speaker Notes</h4>
+  <div id="notes-body"></div>
+</div>
+
+<div id="overview">
+  <div style="max-width:1240px; margin:0 auto; display:flex; justify-content:space-between; align-items:center;">
+    <h2>All Slides (1–8 Core 3m • 9–10 5m Appendix)</h2>
+    <button onclick="toggleOverview()" style="background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:999px; padding:8px 16px; cursor:pointer; font-weight:700;">Close (G)</button>
+  </div>
+  <div class="overview-grid" id="overview-grid"></div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const deck = document.getElementById('deck');
+  const counter = document.getElementById('slide-counter');
+  const notesPanel = document.getElementById('notes-panel');
+  const notesBody = document.getElementById('notes-body');
+  const overview = document.getElementById('overview');
+  const overviewGrid = document.getElementById('overview-grid');
+  const timerReadout = document.getElementById('timer-readout');
+
+  let index = 0;
+  let timerHandle = null;
+  let remainingSeconds = 180;
+
+  function fitDeck() {
+    const scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720) * 0.96;
+    deck.style.transform = `scale(${scale})`;
+  }
+  window.addEventListener('resize', fitDeck);
+  fitDeck();
+
+  function render() {
+    slides.forEach((s, i) => {
+      s.classList.toggle('active', i === index);
+      s.classList.toggle('prev', i < index);
+    });
+    const tag = index >= 8 ? ' (Appendix)' : '';
+    counter.textContent = `${index + 1} / ${slides.length}${tag}`;
+    notesBody.textContent = slides[index].dataset.notes || '';
+    document.querySelectorAll('.ov-card').forEach((c, i) => c.classList.toggle('current', i === index));
+  }
+
+  function go(next) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    render();
+  }
+
+  function buildOverview() {
+    overviewGrid.innerHTML = '';
+    slides.forEach((s, i) => {
+      const btn = document.createElement('button');
+      btn.className = 'ov-card' + (i === index ? ' current' : '');
+      const label = i >= 8 ? `Slide ${i + 1} • 5m Appendix` : `Slide ${i + 1} • 3m Pitch`;
+      btn.innerHTML = `<div class="ov-num">${label}</div><div class="ov-title">${s.dataset.title}</div>`;
+      btn.onclick = () => { go(i); toggleOverview(false); };
+      overviewGrid.appendChild(btn);
+    });
+  }
+
+  function toggleOverview(force) {
+    const show = typeof force === 'boolean' ? force : !overview.classList.contains('open');
+    if (show) buildOverview();
+    overview.classList.toggle('open', show);
+  }
+
+  function toggleNotes() {
+    notesPanel.classList.toggle('open');
+    document.getElementById('notes-btn').classList.toggle('active-btn', notesPanel.classList.contains('open'));
+  }
+
+  function formatTime(sec) {
+    const m = Math.floor(Math.max(0, sec) / 60);
+    const s = Math.max(0, sec) % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function startTimer(seconds) {
+    if (timerHandle) clearInterval(timerHandle);
+    remainingSeconds = seconds;
+    timerReadout.style.color = 'var(--lime)';
+    timerReadout.textContent = formatTime(remainingSeconds);
+    timerHandle = setInterval(() => {
+      remainingSeconds--;
+      timerReadout.textContent = formatTime(remainingSeconds);
+      if (remainingSeconds <= 30) timerReadout.style.color = '#fbbf24';
+      if (remainingSeconds <= 0) {
+        timerReadout.style.color = '#f87171';
+        clearInterval(timerHandle);
+      }
+    }, 1000);
+  }
+
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    else document.exitFullscreen().catch(() => {});
+  }
+
+  document.getElementById('prev-btn').onclick = () => go(index - 1);
+  document.getElementById('next-btn').onclick = () => go(index + 1);
+  document.getElementById('t3-btn').onclick = () => startTimer(180);
+  document.getElementById('t5-btn').onclick = () => startTimer(300);
+  document.getElementById('notes-btn').onclick = toggleNotes;
+  document.getElementById('grid-btn').onclick = () => toggleOverview();
+  document.getElementById('fs-btn').onclick = toggleFullscreen;
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(index + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(index - 1); }
+    else if (e.key === 'Home') { go(0); }
+    else if (e.key === 'End') { go(slides.length - 1); }
+    else if (e.key.toLowerCase() === 'n') { toggleNotes(); }
+    else if (e.key.toLowerCase() === 'g') { toggleOverview(); }
+    else if (e.key.toLowerCase() === 'f') { toggleFullscreen(); }
+    else if (e.key === 'Escape' && overview.classList.contains('open')) { toggleOverview(false); }
+  });
+
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<resources>
+    <color name="page">#101713</color>
+    <color name="surface">#1B251F</color>
+    <color name="panel">#24352A</color>
+    <color name="outline">#77877A</color>
+    <color name="ink">#F4FAF4</color>
+    <color name="muted">#BFCFC1</color>
+    <color name="accent">#C9F56E</color>
+    <color name="on_accent">#192710</color>
+    <color name="focus">#91DCFF</color>
+</resources>

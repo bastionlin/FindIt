@@ -2,6 +2,8 @@ package org.neocedrus.findit;
 
 import org.junit.Test;
 
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -39,6 +41,32 @@ public final class GuidanceTest {
         assertEquals(new Guidance.Command(Guidance.Action.ZOOM_RESET, ""), Guidance.command("Reset zoom"));
         assertEquals(new Guidance.Command(Guidance.Action.MODE_OFFLINE, ""), Guidance.command("Offline mode"));
         assertEquals(new Guidance.Command(Guidance.Action.MODE_AUTO, ""), Guidance.command("Auto mode"));
+    }
+
+    @Test
+    public void handsFreeOnlyUsesTheTopExplicitCommand() {
+        assertEquals(Guidance.Action.NONE,
+                Guidance.voiceCommand(List.of("wallet", "stop searching"), false).action());
+        assertEquals(Guidance.Action.NONE,
+                Guidance.voiceCommand(List.of("find my"), false).action());
+        assertEquals(new Guidance.Command(Guidance.Action.FIND, "wallet"),
+                Guidance.voiceCommand(List.of("find my wallet"), false));
+        assertEquals(Guidance.Action.STOP,
+                Guidance.voiceCommand(List.of("stop searching", "wallet"), false).action());
+    }
+
+    @Test
+    public void manualVoiceAcceptsItemNamesAndUsefulSearchAlternatives() {
+        assertEquals(new Guidance.Command(Guidance.Action.FIND, "wallet"),
+                Guidance.voiceCommand(List.of("wallet", "stop searching"), true));
+        assertEquals(new Guidance.Command(Guidance.Action.FIND, "keys"),
+                Guidance.voiceCommand(List.of("find my", "find my keys"), true));
+        assertEquals(Guidance.Action.NONE,
+                Guidance.voiceCommand(List.of("find my"), true).action());
+        assertEquals(Guidance.Action.REPEAT,
+                Guidance.voiceCommand(List.of("repeat guidance"), true).action());
+        assertEquals(Guidance.Action.HELP,
+                Guidance.voiceCommand(List.of("what can I say"), true).action());
     }
 
     @Test

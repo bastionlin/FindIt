@@ -125,7 +125,8 @@ final class SpeechControls {
 
     private void startListening(Listener listener, boolean onDevice) {
         try {
-            SpeechRecognizer current = onDevice ? SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            SpeechRecognizer current = onDevice && Build.VERSION.SDK_INT >= 31
+                    ? SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
                     : SpeechRecognizer.createSpeechRecognizer(context);
             recognizer = current;
             current.setRecognitionListener(new RecognitionListener() {

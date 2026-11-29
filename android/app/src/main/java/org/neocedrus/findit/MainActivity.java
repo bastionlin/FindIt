@@ -39,10 +39,11 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.view.WindowCompat;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -683,7 +684,13 @@ public final class MainActivity extends ComponentActivity {
         if (!file.isFile()) return;
         networkWorker.execute(() -> {
             try {
-                byte[] jpeg = Files.readAllBytes(file.toPath());
+                byte[] jpeg;
+                try (var input = new FileInputStream(file); var output = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    jpeg = output.toByteArray();
+                }
                 VisionClient.EnrollResult res = new VisionClient.Call().enroll(settings, item.name(), jpeg, item.box());
                 storageWorker.execute(() -> {
                     sightings.markEnrolledSynced(item.id(), res.box());

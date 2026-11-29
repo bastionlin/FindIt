@@ -1,11 +1,12 @@
 <resources>
-    <style name="Theme.FindIt" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.FindIt" parent="Theme.FindIt.LightBase" />
+
+    <style name="Theme.FindIt.LightBase" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">@color/page</item>
         <item name="android:colorAccent">@color/accent</item>
-        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
         <item name="android:statusBarColor">@color/page</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

@@ -18,11 +18,10 @@ import android.os.Vibrator;
 import android.speech.SpeechRecognizer;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
-import android.view.accessibility.AccessibilityManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -30,7 +29,6 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -39,11 +37,10 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.view.WindowCompat;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -63,9 +60,6 @@ public final class MainActivity extends ComponentActivity {
     private static final String MODE_OFFLINE = "offline";
     private static final String MODE_SERVER = "server";
     private static final long VOICE_GAP = 7500;
-    private static final long MANUAL_VOICE_TIMEOUT = 15000;
-    private static final float[] SPEECH_RATES = {.80f, 1f, 1.20f};
-    private static final String VOICE_EXAMPLES = "Say “find my keys”, “stop searching”, “last seen keys”, or “repeat guidance”.";
 
     private enum SessionMode { IDLE, SEARCH, SWEEP, ENROLL }
 
@@ -82,7 +76,6 @@ public final class MainActivity extends ComponentActivity {
     private ObservationStore sightings;
     private OfflineDetector offlineDetector;
     private SharedPreferences prefs;
-    private AccessibilityManager accessibility;
     private VisionClient.Settings connection;
     private VisionClient.Call pendingCall;
     private ActivityResultLauncher<String> cameraPermission;
@@ -115,8 +108,6 @@ public final class MainActivity extends ComponentActivity {
     private boolean foreground;
     private boolean announceGuidance;
     private boolean handsFree;
-    private boolean vibrateGuidance;
-    private int speechSpeed;
     private boolean showOverlay;
     private boolean smartZoom;
     private boolean manualZoomOverride;
@@ -126,24 +117,14 @@ public final class MainActivity extends ComponentActivity {
     private Runnable pendingScan;
     private final Runnable voiceTimeout = this::finishListeningTimeout;
     private final Runnable voiceTicker = this::checkVoiceWindow;
-    private final AccessibilityManager.TouchExplorationStateChangeListener screenReaderChanged = enabled -> {
-        if (!prefs.contains("spoken")) {
-            announceGuidance = !enabled;
-            if (enabled) speech.stopSpeech();
-            renderFeedback();
-        }
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         prefs = getSharedPreferences("findit", MODE_PRIVATE);
-        accessibility = getSystemService(AccessibilityManager.class);
-        announceGuidance = prefs.getBoolean("spoken", !accessibility.isTouchExplorationEnabled());
+        announceGuidance = prefs.getBoolean("spoken", true);
         handsFree = prefs.getBoolean("hands_free", false);
-        vibrateGuidance = prefs.getBoolean("vibrate_guidance", true);
-        speechSpeed = Math.max(0, Math.min(SPEECH_RATES.length - 1, prefs.getInt("speech_speed", 1)));
         showOverlay = prefs.getBoolean("show_overlay", true);
         smartZoom = prefs.getBoolean("smart_zoom", true);
         detectionMode = prefs.getString("detection_mode", MODE_AUTO);
@@ -156,8 +137,6 @@ public final class MainActivity extends ComponentActivity {
         views.target.setText(prefs.getString("target", ""));
         camera = new CameraScanner(this, views.preview, storageWorker);
         speech = new SpeechControls(this, this::renderFeedback);
-        speech.setSpeechRate(SPEECH_RATES[speechSpeed]);
-        accessibility.addTouchExplorationStateChangeListener(screenReaderChanged);
         motion = new PhoneMotion(this);
         sightings = new ObservationStore(getApplicationContext());
         offlineDetector = new OfflineDetector(getApplicationContext());
@@ -189,7 +168,6 @@ public final class MainActivity extends ComponentActivity {
         });
 
         views.voice.setOnClickListener(v -> activateVoice());
-        views.readStatus.setOnClickListener(v -> repeatGuidance());
         views.find.setOnClickListener(v -> startSearch(enteredTarget()));
         views.stop.setOnClickListener(v -> stopWithFeedback());
         views.sweep.setOnClickListener(v -> promptRoomSweep());
@@ -235,7 +213,6 @@ public final class MainActivity extends ComponentActivity {
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
-        accessibility.removeTouchExplorationStateChangeListener(screenReaderChanged);
         speech.close();
         storageWorker.execute(() -> {
             offlineDetector.close();
@@ -355,7 +332,12 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void updateModeBadge() {
-        views.setModeBadge(modeDisplayName());
+        String badge = switch (detectionMode) {
+            case MODE_OFFLINE -> "Offline";
+            case MODE_SERVER -> "Server";
+            default -> activeOfflineFallback ? "Auto·Off" : "Auto";
+        };
+        views.setModeBadge(badge, "Detection mode: " + modeDisplayName() + ". Tap to switch.");
     }
 
     private VisionClient.Settings parseSettingsForCurrentMode() {
@@ -413,7 +395,7 @@ public final class MainActivity extends ComponentActivity {
         InputMethodManager imm = getSystemService(InputMethodManager.class);
         if (imm != null) imm.hideSoftInputFromWindow(views.target.getWindowToken(), 0);
         prefs.edit().putString("target", target).apply();
-        showCameraPanel();
+        views.searching(true, false);
         int id = generation;
         motion.start();
         nextVoiceAt = SystemClock.elapsedRealtime() + VOICE_GAP;
@@ -499,7 +481,7 @@ public final class MainActivity extends ComponentActivity {
                 || (MODE_AUTO.equals(detectionMode) && (settings == null || SystemClock.elapsedRealtime() < serverUnavailableUntil));
         updateModeBadge();
 
-        showCameraPanel();
+        views.searching(true, false);
         int id = generation;
         motion.start();
         nextVoiceAt = SystemClock.elapsedRealtime() + VOICE_GAP;
@@ -582,7 +564,7 @@ public final class MainActivity extends ComponentActivity {
         sessionMode = SessionMode.ENROLL;
         enrollingName = cleanName;
         views.target.setText(cleanName);
-        showCameraPanel();
+        views.searching(true, false);
         views.enrolling(true);
         int id = generation;
         show("Enrolling " + cleanName, "Center it in front of the camera and tap Capture reference.", "enroll-ready", true);
@@ -684,13 +666,7 @@ public final class MainActivity extends ComponentActivity {
         if (!file.isFile()) return;
         networkWorker.execute(() -> {
             try {
-                byte[] jpeg;
-                try (var input = new FileInputStream(file); var output = new ByteArrayOutputStream()) {
-                    byte[] buffer = new byte[8192];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-                    jpeg = output.toByteArray();
-                }
+                byte[] jpeg = Files.readAllBytes(file.toPath());
                 VisionClient.EnrollResult res = new VisionClient.Call().enroll(settings, item.name(), jpeg, item.box());
                 storageWorker.execute(() -> {
                     sightings.markEnrolledSynced(item.id(), res.box());
@@ -1130,11 +1106,6 @@ public final class MainActivity extends ComponentActivity {
                 action == Guidance.Action.ZOOM_RESET ? "Smart zoom resumed." : "Camera zoom updated.", "zoom-voice", true);
     }
 
-    private void showCameraPanel() {
-        views.searching(true, false);
-        if (!accessibility.isEnabled() && views.root.isInTouchMode()) views.revealSearch();
-    }
-
     private void retry(int id, String headline, String message) {
         failures = Math.min(failures + 1, 4);
         show(headline, message, "retry-" + headline, false);
@@ -1189,9 +1160,9 @@ public final class MainActivity extends ComponentActivity {
 
     private void activateVoice() {
         if (speech.listening()) {
-            boolean wasManual = listeningManually;
             endListening();
-            if (wasManual) return;
+            renderFeedback();
+            return;
         }
         if (!speech.available()) {
             show("Voice recognition unavailable", "Use the search field or enable an Android speech service.",
@@ -1218,24 +1189,18 @@ public final class MainActivity extends ComponentActivity {
 
     private void listen(boolean manual) {
         listeningManually = manual;
-        views.listening(manual ? "Starting microphone…" : "Listening for a follow-up…");
-        views.readStatus.setEnabled(false);
+        nextVoiceAt = SystemClock.elapsedRealtime() + VOICE_GAP;
+        views.listening(true);
+        if (manual) {
+            views.feedback("Listening", "Say “find my keys”, “sweep room”, “enroll wallet”, or “saved items”.", true);
+        }
         main.removeCallbacks(voiceTimeout);
-        main.postDelayed(voiceTimeout, manual ? MANUAL_VOICE_TIMEOUT : 6500);
+        main.postDelayed(voiceTimeout, 8500);
         speech.listen(new SpeechControls.Listener() {
             @Override
-            public void phaseChanged(String phase) {
-                if (manual && phase.equals("Listening…")) {
-                    views.listening("Listening… " + VOICE_EXAMPLES);
-                } else {
-                    views.listening(phase);
-                }
-            }
-
-            @Override
-            public void heard(List<String> alternatives) {
+            public void heard(String words) {
                 endListening();
-                var command = Guidance.voiceCommand(alternatives, manual);
+                var command = Guidance.command(words);
                 switch (command.action()) {
                     case STOP -> stopWithFeedback();
                     case START -> startSearch(enteredTarget());
@@ -1244,8 +1209,6 @@ public final class MainActivity extends ComponentActivity {
                     case SWEEP -> startSweep(command.target());
                     case SAVED_ITEMS -> openSavedItems();
                     case ENROLL -> promptEnroll(command.target());
-                    case REPEAT -> repeatGuidance();
-                    case HELP -> show("Voice commands", VOICE_EXAMPLES, "voice-help", true);
                     case ZOOM_IN, ZOOM_OUT, ZOOM_RESET -> applyVoiceZoom(command.action());
                     case MODE_OFFLINE -> {
                         detectionMode = MODE_OFFLINE;
@@ -1262,9 +1225,7 @@ public final class MainActivity extends ComponentActivity {
                         updateModeBadge();
                         show("Auto mode", "Using FindIt server with offline fallback.", "mode-auto", true);
                     }
-                    case NONE -> {
-                        if (manual) show("No command heard", VOICE_EXAMPLES, "no-voice", true);
-                    }
+                    case NONE -> show("No command heard", "Try saying “find my keys” or “sweep room”.", "no-voice", true);
                 }
             }
 
@@ -1275,17 +1236,10 @@ public final class MainActivity extends ComponentActivity {
                     renderFeedback();
                     return;
                 }
-                String message = switch (error) {
-                    case SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                            "Check your connection or enter an item name.";
-                    case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, SpeechRecognizer.ERROR_AUDIO ->
-                            "Check microphone access in Android settings or enter an item name.";
-                    case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                            "Install English in your Android speech settings or enter an item name.";
-                    case SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ->
-                            "Wait a moment and try Voice command again, or enter an item name.";
-                    default -> "Try Voice command again or enter an item name.";
-                };
+                String message = error == SpeechRecognizer.ERROR_NETWORK
+                        || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                        ? "Check your connection or use the search field."
+                        : "Try the voice button again or use the search field.";
                 show("Couldn’t hear a command", message, "no-voice", true);
             }
         });
@@ -1294,15 +1248,14 @@ public final class MainActivity extends ComponentActivity {
     private void finishListeningTimeout() {
         boolean manual = listeningManually;
         endListening();
-        if (manual) show("Listening timed out", "Try Voice command again or enter an item name.", "voice-timeout", true);
+        if (manual) show("Listening timed out", "Try the voice button again.", "voice-timeout", true);
         else renderFeedback();
     }
 
     private void endListening() {
         main.removeCallbacks(voiceTimeout);
         speech.cancelListening();
-        views.listening(null);
-        views.readStatus.setEnabled(true);
+        views.listening(false);
         listeningManually = false;
         nextVoiceAt = SystemClock.elapsedRealtime() + VOICE_GAP;
     }
@@ -1373,41 +1326,44 @@ public final class MainActivity extends ComponentActivity {
             FindItView.add(body, FindItView.label(context, "No enrolled photos yet. Tap Enroll photo to teach FindIt your personal belongings.", 14, FindItView.MUTED, false), 4);
         } else {
             for (ObservationStore.EnrolledItem item : enrolled) {
-                LinearLayout row = FindItView.column(context);
+                LinearLayout row = new LinearLayout(context);
+                row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(pad / 2, pad / 2, pad / 2, pad / 2);
                 row.setBackground(FindItView.card(context, FindItView.SURFACE, 12, FindItView.BORDER));
 
                 if (item.imagePath() != null && !item.imagePath().isEmpty() && new File(item.imagePath()).isFile()) {
                     ImageView thumb = new ImageView(context);
                     thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                    thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     BitmapFactory.Options opts = new BitmapFactory.Options();
                     opts.inSampleSize = 4;
                     Bitmap bmp = BitmapFactory.decodeFile(item.imagePath(), opts);
                     if (bmp != null) thumb.setImageBitmap(bmp);
                     var thumbLp = new LinearLayout.LayoutParams(FindItView.dp(context, 48), FindItView.dp(context, 48));
+                    thumbLp.rightMargin = FindItView.dp(context, 10);
                     row.addView(thumb, thumbLp);
                 }
 
                 LinearLayout info = FindItView.column(context);
                 FindItView.add(info, FindItView.label(context, item.name(), 15, FindItView.TEXT, true), 0);
-                FindItView.add(info, FindItView.label(context, item.synced() ? "Synced with server" : "Local offline reference", 14, FindItView.MUTED, false), 2);
-                FindItView.add(row, info, 4);
+                FindItView.add(info, FindItView.label(context, item.synced() ? "Synced with server" : "Local offline reference", 12, FindItView.MUTED, false), 2);
+                row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
 
-                Button findBtn = FindItView.compactButton(context, "Find " + item.name());
+                Button findBtn = FindItView.compactButton(context, "Find");
                 findBtn.setOnClickListener(v -> {
                     dialog.dismiss();
                     views.target.setText(item.name());
                     startSearch(item.name());
                 });
-                FindItView.add(row, findBtn, 8);
+                var findLp = new LinearLayout.LayoutParams(-2, -2);
+                findLp.rightMargin = FindItView.dp(context, 6);
+                row.addView(findBtn, findLp);
 
-                Button delBtn = FindItView.compactButton(context, "Delete " + item.name());
+                Button delBtn = FindItView.compactButton(context, "Delete");
                 delBtn.setOnClickListener(v -> {
                     deleteEnrolledItem(item);
                     dialog.dismiss();
                 });
-                FindItView.add(row, delBtn, 6);
+                row.addView(delBtn);
                 FindItView.add(body, row, 8);
             }
         }
@@ -1420,7 +1376,8 @@ public final class MainActivity extends ComponentActivity {
         } else {
             DateFormat fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
             for (ObservationStore.Sighting sighting : recent) {
-                LinearLayout row = FindItView.column(context);
+                LinearLayout row = new LinearLayout(context);
+                row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(pad / 2, pad / 2, pad / 2, pad / 2);
                 row.setBackground(FindItView.card(context, FindItView.SURFACE, 12, FindItView.BORDER));
 
@@ -1432,15 +1389,15 @@ public final class MainActivity extends ComponentActivity {
                 if (!sighting.context().isEmpty()) sub.append(" · ").append(sighting.context());
                 if (!sighting.room().isEmpty()) sub.append(" · ").append(sighting.room());
                 FindItView.add(info, FindItView.label(context, sub.toString(), 13, FindItView.MUTED, false), 2);
-                FindItView.add(row, info, 0);
+                row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
 
-                Button findBtn = FindItView.compactButton(context, "Find " + name);
+                Button findBtn = FindItView.compactButton(context, "Find");
                 findBtn.setOnClickListener(v -> {
                     dialog.dismiss();
                     views.target.setText(sighting.target());
                     startSearch(sighting.target());
                 });
-                FindItView.add(row, findBtn, 8);
+                row.addView(findBtn);
                 FindItView.add(body, row, 8);
             }
         }
@@ -1491,37 +1448,23 @@ public final class MainActivity extends ComponentActivity {
     private void show(String headline, String message, String key, boolean immediate) {
         title = headline;
         detail = message;
-        renderFeedback();
+        if (!listeningManually) renderFeedback();
         long now = SystemClock.elapsedRealtime();
         boolean changed = !key.equals(spokenKey) && now - lastSpokenAt >= 1600;
         if (foreground && announceGuidance && speech.canSpeak() && !speech.listening()
                 && (immediate || !speech.speaking())
                 && (immediate || changed || now - lastSpokenAt >= 9500)) {
-            if (speech.speak(headline + ". " + message)) {
-                spokenKey = key;
-                lastSpokenAt = now;
-            }
+            spokenKey = key;
+            lastSpokenAt = now;
+            speech.speak(headline + ". " + message);
         }
     }
 
     private void renderFeedback() {
         views.feedback(title, detail, !announceGuidance || !speech.canSpeak());
-        views.readStatus.setVisibility(speech.canSpeak() && !title.equals("Ready to search")
-                ? View.VISIBLE : View.GONE);
-    }
-
-    private void repeatGuidance() {
-        if (speech.listening()) endListening();
-        if (speech.speak(title + ". " + detail)) {
-            lastSpokenAt = SystemClock.elapsedRealtime();
-        } else {
-            show("Spoken guidance unavailable", "Enable an English text-to-speech voice in Android settings.",
-                    "speech-unavailable", false);
-        }
     }
 
     private void vibrate(boolean center) {
-        if (!vibrateGuidance) return;
         Vibrator vibrator = getSystemService(Vibrator.class);
         if (vibrator == null || !vibrator.hasVibrator()) return;
         long[] pattern = center ? new long[]{0, 60, 65, 90} : new long[]{0, 75};
@@ -1540,43 +1483,6 @@ public final class MainActivity extends ComponentActivity {
         form.setPadding(pad, 0, pad, pad);
         scroll.addView(form);
 
-        TextView accessibilityHeading = FindItView.label(context, "Voice and accessibility", 20, FindItView.TEXT, true);
-        FindItView.markHeading(accessibilityHeading);
-        FindItView.add(form, accessibilityHeading, 12);
-        Switch spoken = settingsSwitch(form, "Spoken guidance", announceGuidance);
-        Switch followUps = settingsSwitch(form, "Hands-free follow-ups", handsFree);
-        FindItView.add(form, FindItView.label(context,
-                "During a search, FindIt listens briefly for follow-up commands. It uses Android’s speech service when on-device recognition is unavailable.",
-                14, FindItView.MUTED, false), 4);
-        TextView rateLabel = FindItView.label(context, "Guidance speed", 16, FindItView.TEXT, true);
-        Spinner rate = new Spinner(context);
-        rate.setId(View.generateViewId());
-        rateLabel.setLabelFor(rate.getId());
-        rate.setMinimumHeight(FindItView.dp(context, 52));
-        var rateOptions = new ArrayAdapter<>(context, android.R.layout.simple_spinner_item,
-                new String[]{"Slow", "Normal", "Fast"});
-        rateOptions.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        rate.setAdapter(rateOptions);
-        rate.setSelection(speechSpeed);
-        FindItView.add(form, rateLabel, 14);
-        FindItView.add(form, rate, 4);
-        Button sampleVoice = FindItView.button(context, "Preview guidance voice", false);
-        TextView voicePreviewStatus = FindItView.label(context, "", 14, FindItView.MUTED, false);
-        voicePreviewStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        sampleVoice.setOnClickListener(view -> {
-            speech.setSpeechRate(SPEECH_RATES[rate.getSelectedItemPosition()]);
-            boolean started = speech.speak("FindIt. Aim your phone slightly to the left.");
-            voicePreviewStatus.setText(started ? "" : "Enable an English text-to-speech voice in Android settings.");
-        });
-        FindItView.add(form, sampleVoice, 8);
-        FindItView.add(form, voicePreviewStatus, 4);
-        Switch haptics = settingsSwitch(form, "Vibrate on detection", vibrateGuidance);
-        Switch overlaySwitch = settingsSwitch(form, "Show boxes around detected items", showOverlay);
-        Switch zoomSwitch = settingsSwitch(form, "Smart zoom for small objects", smartZoom);
-
-        TextView connectionHeading = FindItView.label(context, "Detection and connection", 20, FindItView.TEXT, true);
-        FindItView.markHeading(connectionHeading);
-        FindItView.add(form, connectionHeading, 24);
         TextView modeLabel = FindItView.label(context, "Detection mode", 15, FindItView.TEXT, true);
         FindItView.add(form, modeLabel, 8);
         RadioGroup modeGroup = new RadioGroup(context);
@@ -1586,9 +1492,6 @@ public final class MainActivity extends ComponentActivity {
         modeOffline.setText("On-device offline (Works anywhere without PC)");
         RadioButton modeServer = new RadioButton(context);
         modeServer.setText("Server only (YOLOE / OpenAI / Ollama)");
-        for (RadioButton option : new RadioButton[]{modeAuto, modeOffline, modeServer}) {
-            option.setMinHeight(FindItView.dp(context, 48));
-        }
         modeGroup.addView(modeAuto);
         modeGroup.addView(modeOffline);
         modeGroup.addView(modeServer);
@@ -1604,6 +1507,32 @@ public final class MainActivity extends ComponentActivity {
         EditText code = settingField(form, "FindIt access code", "Optional over USB",
                 prefs.getString("access_code", ""), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 200);
 
+        Switch spoken = new Switch(context);
+        spoken.setText("Spoken guidance");
+        spoken.setChecked(announceGuidance);
+        spoken.setMinHeight(FindItView.dp(context, 48));
+        FindItView.add(form, spoken, 14);
+
+        Switch followUps = new Switch(context);
+        followUps.setText("Hands-free follow-ups");
+        followUps.setChecked(handsFree);
+        followUps.setMinHeight(FindItView.dp(context, 48));
+        FindItView.add(form, followUps, 0);
+
+        Switch overlaySwitch = new Switch(context);
+        overlaySwitch.setText("Visual bounding box overlay");
+        overlaySwitch.setChecked(showOverlay);
+        overlaySwitch.setMinHeight(FindItView.dp(context, 48));
+        FindItView.add(form, overlaySwitch, 0);
+
+        Switch zoomSwitch = new Switch(context);
+        zoomSwitch.setText("Smart zoom for small objects");
+        zoomSwitch.setChecked(smartZoom);
+        zoomSwitch.setMinHeight(FindItView.dp(context, 48));
+        FindItView.add(form, zoomSwitch, 0);
+
+        FindItView.add(form, FindItView.label(context, "Opens short listening windows during a search. Your Android speech service handles voice commands.",
+                14, FindItView.MUTED, false), 0);
         FindItView.add(form, FindItView.label(context, "Server mode sends snapshots to your vision service. Offline mode processes frames directly on this phone.",
                 14, FindItView.MUTED, false), 10);
 
@@ -1618,11 +1547,7 @@ public final class MainActivity extends ComponentActivity {
         var discovery = new LanDiscovery(context);
         var dialog = new AlertDialog.Builder(this).setTitle("FindIt settings").setView(scroll)
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
-        dialog.setOnDismissListener(d -> {
-            discovery.cancel();
-            speech.stopSpeech();
-            speech.setSpeechRate(SPEECH_RATES[speechSpeed]);
-        });
+        dialog.setOnDismissListener(d -> discovery.cancel());
         discover.setOnClickListener(view -> {
             discover.setEnabled(false);
             result.setText("Searching Wi-Fi for FindIt computer…");
@@ -1710,23 +1635,17 @@ public final class MainActivity extends ComponentActivity {
             detectionMode = nextMode;
             serverUnavailableUntil = 0;
             activeOfflineFallback = MODE_OFFLINE.equals(detectionMode);
+            announceGuidance = spoken.isChecked();
             handsFree = followUps.isChecked();
-            vibrateGuidance = haptics.isChecked();
-            speechSpeed = rate.getSelectedItemPosition();
             showOverlay = overlaySwitch.isChecked();
             smartZoom = zoomSwitch.isChecked();
 
             var editor = prefs.edit()
                     .putString("detection_mode", detectionMode)
+                    .putBoolean("spoken", announceGuidance)
                     .putBoolean("hands_free", handsFree)
-                    .putBoolean("vibrate_guidance", vibrateGuidance)
-                    .putInt("speech_speed", speechSpeed)
                     .putBoolean("show_overlay", showOverlay)
                     .putBoolean("smart_zoom", smartZoom);
-            if (prefs.contains("spoken") || spoken.isChecked() != announceGuidance) {
-                announceGuidance = spoken.isChecked();
-                editor.putBoolean("spoken", announceGuidance);
-            }
             if (settings != null) {
                 editor.putString("url", settings.url()).putString("access_code", settings.code());
             }
@@ -1740,16 +1659,6 @@ public final class MainActivity extends ComponentActivity {
                 micPermission.launch(Manifest.permission.RECORD_AUDIO);
             }
         });
-    }
-
-    private Switch settingsSwitch(LinearLayout form, String text, boolean checked) {
-        Switch control = new Switch(this);
-        control.setText(text);
-        control.setTextSize(16);
-        control.setChecked(checked);
-        control.setMinHeight(FindItView.dp(this, 52));
-        FindItView.add(form, control, 4);
-        return control;
     }
 
     private EditText settingField(LinearLayout form, String name, String hint,

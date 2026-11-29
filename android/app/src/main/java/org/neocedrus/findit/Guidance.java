@@ -1,15 +1,14 @@
 package org.neocedrus.findit;
 
 import java.util.Locale;
-import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 final class Guidance {
     private static final Pattern FIND_PREFIX = Pattern.compile(
-            "^(?:please\\s+)?(?:can you\\s+|could you\\s+|would you\\s+)?"
+            "^(?:please\\s+)?(?:can you\\s+|could you\\s+)?"
                     + "(?:help me find|find me|find|search for|look for|switch to|change (?:target )?to|"
-                    + "where(?:'s|’s|\\s+(?:is|are))|locate)(?:\\s+|$)", Pattern.CASE_INSENSITIVE);
+                    + "where(?:'s|’s|\\s+(?:is|are))|locate)\\s+", Pattern.CASE_INSENSITIVE);
     private static final Pattern MEMORY_PREFIX = Pattern.compile(
             "^(?:last (?:seen|sighting)(?: of)?|where did you last see)\\s+",
             Pattern.CASE_INSENSITIVE);
@@ -21,7 +20,6 @@ final class Guidance {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern ARTICLE = Pattern.compile("^(?:my|the|a|an)\\s+",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern ARTICLE_ONLY = Pattern.compile("my|the|a|an", Pattern.CASE_INSENSITIVE);
     private static final Pattern STOP_AFTER_FIND = Pattern.compile(
             "i found it(?:[,.!]?\\s+stop search(?:ing)?)?");
 
@@ -36,31 +34,13 @@ final class Guidance {
         FIND, START, STOP, LAST_SEEN,
         SWEEP, SAVED_ITEMS, ENROLL,
         ZOOM_IN, ZOOM_OUT, ZOOM_RESET,
-        MODE_OFFLINE, MODE_AUTO, REPEAT, HELP,
+        MODE_OFFLINE, MODE_AUTO,
         NONE
     }
 
     record Command(Action action, String target) {}
-    private static final Command NONE = new Command(Action.NONE, "");
 
     static Command command(String transcript) {
-        return command(transcript, true);
-    }
-
-    static Command voiceCommand(List<String> alternatives, boolean manual) {
-        if (alternatives == null || alternatives.isEmpty()) return NONE;
-        String best = alternatives.get(0);
-        Command explicit = command(best, false);
-        if (!manual || explicit.action() != Action.NONE) return explicit;
-        for (int i = 1; i < alternatives.size(); i++) {
-            Command candidate = command(alternatives.get(i), false);
-            if (candidate.action() == Action.FIND) return candidate;
-        }
-        return command(best, true);
-    }
-
-    private static Command command(String transcript, boolean allowItemOnly) {
-        if (transcript == null) return NONE;
         String trimmed = transcript.trim().replaceAll("[.!?]+$", "")
                 .replaceAll(",?\\s+please$", "").trim();
         String lower = trimmed.toLowerCase(Locale.ROOT).replaceFirst("^please\\s+", "");
@@ -77,12 +57,6 @@ final class Guidance {
         }
         if (lower.equals("last seen") || lower.equals("last sighting")) {
             return new Command(Action.LAST_SEEN, "");
-        }
-        if (lower.equals("repeat") || lower.equals("repeat guidance") || lower.equals("read status")) {
-            return new Command(Action.REPEAT, "");
-        }
-        if (lower.equals("help") || lower.equals("voice help") || lower.equals("what can i say")) {
-            return new Command(Action.HELP, "");
         }
         if (lower.equals("saved items") || lower.equals("list saved items")
                 || lower.equals("what have you seen") || lower.equals("what do you remember")
@@ -122,11 +96,8 @@ final class Guidance {
         if (memory.find()) {
             return new Command(Action.LAST_SEEN, cleanObject(trimmed.substring(memory.end())));
         }
-        var find = FIND_PREFIX.matcher(trimmed);
-        boolean hasFindPrefix = find.find();
-        if (!hasFindPrefix && !allowItemOnly) return NONE;
-        String target = cleanObject(hasFindPrefix ? trimmed.substring(find.end()) : trimmed);
-        return target.isEmpty() || ARTICLE_ONLY.matcher(target).matches() ? NONE : new Command(Action.FIND, target);
+        String target = cleanObject(FIND_PREFIX.matcher(trimmed).replaceFirst(""));
+        return new Command(target.isEmpty() ? Action.NONE : Action.FIND, target);
     }
 
     static String cleanObject(String value) {

@@ -1,6 +1,0 @@
-<resources>
-    <style name="Theme.FindIt" parent="Theme.FindIt.LightBase">
-        <item name="android:navigationBarColor">@color/page</item>
-        <item name="android:windowLightNavigationBar">true</item>
-    </style>
-</resources>
